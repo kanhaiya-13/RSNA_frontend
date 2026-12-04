@@ -44,6 +44,7 @@ export interface Case {
   series: Series[];
   findings: Finding[];
   priorStudy?: Omit<Case, 'priorStudy'>;
+  demoMode?: boolean;
 }
 
 export interface AppState {

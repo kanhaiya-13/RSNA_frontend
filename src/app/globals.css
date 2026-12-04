@@ -1,56 +1,61 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
-/* ─── Design Tokens ─────────────────────────────────────────────────────────── */
+/* ─── Design Tokens — Light Theme ───────────────────────────────────────────── */
 :root {
   /* Backgrounds */
-  --bg-root:    #0a0d14;
-  --bg-panel:   #111520;
-  --bg-card:    #161c2b;
-  --bg-hover:   #1e2638;
-  --bg-active:  #1a2540;
-  --bg-input:   #0e1422;
+  --bg-root:    #f0f4f8;
+  --bg-panel:   #ffffff;
+  --bg-card:    #f7f9fc;
+  --bg-hover:   #edf2f7;
+  --bg-active:  #e0eaff;
+  --bg-input:   #f0f4f8;
 
   /* Borders */
-  --border:        #1e2a40;
-  --border-strong: #2a3a56;
+  --border:        #d1dbe8;
+  --border-strong: #b0bfcf;
   --border-focus:  #3b82f6;
 
   /* Text */
-  --text-primary:   #e2e8f0;
-  --text-secondary: #8ca3c2;
-  --text-muted:     #4a6080;
-  --text-accent:    #60a5fa;
+  --text-primary:   #0f172a;
+  --text-secondary: #3d5470;
+  --text-muted:     #7a92a8;
+  --text-accent:    #1d4ed8;
 
-  /* Confidence tiers — color + always used with icon */
-  --conf-high:        #22c55e;
-  --conf-high-bg:     rgba(34, 197, 94, 0.12);
-  --conf-high-border: rgba(34, 197, 94, 0.3);
-  --conf-medium:      #f59e0b;
-  --conf-medium-bg:   rgba(245, 158, 11, 0.12);
-  --conf-medium-border: rgba(245, 158, 11, 0.3);
+  /* Confidence tiers */
+  --conf-high:        #16a34a;
+  --conf-high-bg:     rgba(22, 163, 74, 0.09);
+  --conf-high-border: rgba(22, 163, 74, 0.28);
+  --conf-medium:      #b45309;
+  --conf-medium-bg:   rgba(180, 83, 9, 0.08);
+  --conf-medium-border: rgba(180, 83, 9, 0.28);
   --conf-low:         #64748b;
-  --conf-low-bg:      rgba(100, 116, 139, 0.1);
-  --conf-low-border:  rgba(100, 116, 139, 0.25);
+  --conf-low-bg:      rgba(100, 116, 139, 0.08);
+  --conf-low-border:  rgba(100, 116, 139, 0.22);
 
   /* Model reliability tiers */
-  --rel-high:          #3b82f6;
-  --rel-high-bg:       rgba(59, 130, 246, 0.12);
-  --rel-high-border:   rgba(59, 130, 246, 0.3);
-  --rel-moderate:      #8b5cf6;
-  --rel-moderate-bg:   rgba(139, 92, 246, 0.12);
-  --rel-moderate-border: rgba(139, 92, 246, 0.3);
-  --rel-verify:        #ef4444;
-  --rel-verify-bg:     rgba(239, 68, 68, 0.12);
-  --rel-verify-border: rgba(239, 68, 68, 0.3);
+  --rel-high:           #1d4ed8;
+  --rel-high-bg:        rgba(29, 78, 216, 0.08);
+  --rel-high-border:    rgba(29, 78, 216, 0.25);
+  --rel-moderate:       #7c3aed;
+  --rel-moderate-bg:    rgba(124, 58, 237, 0.08);
+  --rel-moderate-border:rgba(124, 58, 237, 0.25);
+  --rel-verify:         #dc2626;
+  --rel-verify-bg:      rgba(220, 38, 38, 0.08);
+  --rel-verify-border:  rgba(220, 38, 38, 0.25);
 
   /* UI accent */
-  --accent:      #3b82f6;
-  --accent-glow: rgba(59, 130, 246, 0.2);
+  --accent:        #2563eb;
+  --accent-subtle: rgba(37, 99, 235, 0.07);
+  --accent-glow:   rgba(37, 99, 235, 0.18);
+
+  /* Shadows */
+  --shadow-card:     0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-elevated: 0 4px 16px rgba(15, 23, 42, 0.1), 0 2px 6px rgba(15, 23, 42, 0.06);
 
   /* Read status */
-  --status-unread:      #f59e0b;
-  --status-in-progress: #3b82f6;
-  --status-signed:      #22c55e;
+  --status-unread:      #d97706;
+  --status-in-progress: #2563eb;
+  --status-signed:      #16a34a;
 
   /* Spacing */
   --space-1: 4px;
@@ -68,7 +73,7 @@
   --radius-xl: 16px;
 
   /* Transitions */
-  --transition: 150ms ease;
+  --transition:      150ms ease;
   --transition-slow: 300ms ease;
 
   /* Typography */
@@ -161,9 +166,9 @@ input, textarea, select {
 .badge-rel-moderate{ color: var(--rel-moderate);   background: var(--rel-moderate-bg);  border-color: var(--rel-moderate-border); }
 .badge-rel-verify  { color: var(--rel-verify);     background: var(--rel-verify-bg);    border-color: var(--rel-verify-border); }
 
-.badge-status-unread      { color: var(--status-unread);      background: rgba(245,158,11,0.1);  border-color: rgba(245,158,11,0.25); }
-.badge-status-in_progress { color: var(--status-in-progress); background: rgba(59,130,246,0.1);  border-color: rgba(59,130,246,0.25); }
-.badge-status-signed      { color: var(--status-signed);      background: rgba(34,197,94,0.1);   border-color: rgba(34,197,94,0.25);  }
+.badge-status-unread      { color: var(--status-unread);      background: rgba(217,119,6,0.08);   border-color: rgba(217,119,6,0.25); }
+.badge-status-in_progress { color: var(--status-in-progress); background: rgba(37,99,235,0.08);   border-color: rgba(37,99,235,0.25); }
+.badge-status-signed      { color: var(--status-signed);      background: rgba(22,163,74,0.08);   border-color: rgba(22,163,74,0.25); }
 
 /* ─── Buttons ────────────────────────────────────────────────────────────────── */
 .btn {
@@ -186,7 +191,7 @@ input, textarea, select {
   border-color: var(--accent);
 }
 .btn-primary:not(:disabled):hover {
-  background: #2563eb;
+  background: #1d4ed8;
   box-shadow: 0 0 16px var(--accent-glow);
 }
 
@@ -202,21 +207,21 @@ input, textarea, select {
 }
 
 .btn-danger {
-  background: rgba(239,68,68,0.12);
-  color: #ef4444;
-  border-color: rgba(239,68,68,0.3);
+  background: rgba(220,38,38,0.07);
+  color: #dc2626;
+  border-color: rgba(220,38,38,0.25);
 }
 .btn-danger:not(:disabled):hover {
-  background: rgba(239,68,68,0.2);
+  background: rgba(220,38,38,0.13);
 }
 
 .btn-success {
-  background: rgba(34,197,94,0.12);
-  color: #22c55e;
-  border-color: rgba(34,197,94,0.3);
+  background: rgba(22,163,74,0.07);
+  color: #16a34a;
+  border-color: rgba(22,163,74,0.25);
 }
 .btn-success:not(:disabled):hover {
-  background: rgba(34,197,94,0.2);
+  background: rgba(22,163,74,0.13);
 }
 
 .btn-sm {
@@ -241,12 +246,12 @@ input, textarea, select {
   width: 36px;
   height: 20px;
   border-radius: 10px;
-  background: var(--bg-input);
+  background: var(--bg-hover);
   border: 1px solid var(--border-strong);
   transition: background var(--transition), border-color var(--transition);
 }
 .toggle-track.on {
-  background: rgba(59,130,246,0.3);
+  background: rgba(37,99,235,0.15);
   border-color: var(--accent);
 }
 .toggle-thumb {
@@ -293,7 +298,7 @@ input, textarea, select {
   color: var(--text-muted);
   text-align: center;
 }
-.empty-state-icon { font-size: 2.5rem; opacity: 0.5; }
+.empty-state-icon { font-size: 2.5rem; opacity: 0.45; }
 .empty-state-title { font-size: 15px; font-weight: 600; color: var(--text-secondary); }
 .empty-state-desc  { font-size: 12px; max-width: 260px; line-height: 1.6; }
 

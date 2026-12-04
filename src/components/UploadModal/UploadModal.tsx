@@ -3,6 +3,7 @@
 import React, { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAppState } from '@/context/AppStateContext';
+import { analyzeScan } from '@/lib/analyzeApi';
 import styles from './UploadModal.module.css';
 
 interface UploadModalProps {
@@ -19,10 +20,11 @@ export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
   const [studyDate, setStudyDate] = useState(new Date().toISOString().split('T')[0]);
   const [plane, setPlane] = useState<'sagittal' | 'coronal' | 'axial'>('sagittal');
   const [notes, setNotes] = useState('');
-  
+
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisStep, setAnalysisStep] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [demoMode, setDemoMode] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -32,6 +34,7 @@ export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
     if (e.target.files) {
       setFiles(Array.from(e.target.files));
       setErrorMsg('');
+      setDemoMode(false);
     }
   }
 
@@ -40,34 +43,42 @@ export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       setFiles(Array.from(e.dataTransfer.files));
       setErrorMsg('');
+      setDemoMode(false);
     }
   }
 
   async function handleAnalyze(e: React.FormEvent) {
     e.preventDefault();
-    setIsAnalyzing(true);
     setErrorMsg('');
+    setDemoMode(false);
+
+    const maxUploadBytes = 30 * 1024 * 1024;
+    const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
+    if (totalBytes > maxUploadBytes) {
+      setErrorMsg('Total file size exceeds 30 MB limit. Please upload fewer or smaller files.');
+      return;
+    }
+
+    setIsAnalyzing(true);
     setAnalysisStep('Uploading MRI scan files & preparing volume...');
 
     try {
-      const formData = new FormData();
-      files.forEach(f => formData.append('files', f));
-      formData.append('patientId', patientId);
-      formData.append('studyDate', studyDate);
-      formData.append('plane', plane);
-      formData.append('notes', notes);
-
       setAnalysisStep('Running 2.5D ResNet-34 5-Fold Ensemble Model...');
 
-      const res = await fetch('/api/analyze', {
-        method: 'POST',
-        body: formData,
+      const data = await analyzeScan({
+        files,
+        patientId,
+        studyDate,
+        plane,
+        notes,
       });
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+      if (!data.success || !data.caseData) {
         throw new Error(data.error || 'Failed to analyze MRI scan');
+      }
+
+      if (data.demoMode) {
+        setDemoMode(true);
       }
 
       setAnalysisStep('Finalizing 12 abnormality probability predictions...');
@@ -79,8 +90,8 @@ export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
       setTimeout(() => {
         setIsAnalyzing(false);
         onClose();
-        router.push(`/case/${data.caseData.caseId}`);
-      }, 600);
+        router.push(`/case/${data.caseData!.caseId}`);
+      }, 800);
 
     } catch (err: any) {
       console.error('Analysis failed:', err);
@@ -101,6 +112,13 @@ export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
             </div>
           </div>
           <button className={styles.closeBtn} onClick={onClose} disabled={isAnalyzing}>×</button>
+        </div>
+
+        {/* Backend instructions banner */}
+        <div className={styles.infoBanner}>
+          <strong>🖥️ Backend required:</strong>{' '}
+          Start the AI server before uploading:{' '}
+          <code>cd RSNA_models &amp;&amp; python backend.py</code>
         </div>
 
         <form onSubmit={handleAnalyze} className={styles.form}>
@@ -197,12 +215,30 @@ export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
             </div>
           )}
 
+          {demoMode && !isAnalyzing && (
+            <div
+              style={{
+                backgroundColor: '#dc2626',
+                color: '#ffffff',
+                padding: '10px 14px',
+                borderRadius: '8px',
+                fontWeight: 600,
+                fontSize: '13px',
+              }}
+            >
+              DEMO MODE – predictions are random
+            </div>
+          )}
+
           {isAnalyzing && (
             <div className={styles.analyzingBox}>
               <div className={styles.spinner} />
               <div className={styles.analyzingText}>
                 <strong>Analyzing MRI with PyTorch Ensemble…</strong>
                 <span>{analysisStep}</span>
+                <span style={{ fontSize: '12px', opacity: 0.8 }}>
+                  Server is waking up, first analysis can take ~30s
+                </span>
               </div>
             </div>
           )}

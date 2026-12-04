@@ -47,6 +47,20 @@ export default function CaseReviewPage({ caseData }: CaseReviewPageProps) {
 
       {/* Center panel */}
       <div className={styles.centerPanel}>
+        {caseData.demoMode === true && (
+          <div
+            style={{
+              backgroundColor: '#dc2626',
+              color: '#ffffff',
+              padding: '6px 12px',
+              fontSize: '13px',
+              fontWeight: 600,
+              textAlign: 'center',
+            }}
+          >
+            DEMO MODE – predictions are random
+          </div>
+        )}
         {/* Case header */}
         <div className={styles.caseHeader}>
           <div className={styles.caseInfo}>

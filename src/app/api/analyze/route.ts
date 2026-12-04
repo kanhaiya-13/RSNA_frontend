@@ -1,115 +1,90 @@
+/**
+ * POST /api/analyze
+ *
+ * Thin proxy that forwards multipart MRI upload data to the FastAPI
+ * Python backend running on localhost:8000 and reshapes the response
+ * into the frontend data contract.
+ *
+ * The Python backend (RSNA_models/backend.py) must be running:
+ *   cd C:\Projects\RSNA\RSNA_models
+ *   python backend.py
+ */
+
 import { NextRequest, NextResponse } from 'next/server';
-import { spawn } from 'child_process';
-import path from 'path';
-import fs from 'fs/promises';
-import os from 'os';
+
+const BACKEND_URL = process.env.BACKEND_URL ?? 'http://127.0.0.1:8000';
 
 export async function POST(req: NextRequest) {
   try {
-    const formData = await req.formData();
-    const files = formData.getAll('files') as File[];
-    const patientId = (formData.get('patientId') as string) || `PT-###-${Math.floor(1000 + Math.random() * 9000)}`;
-    const studyDate = (formData.get('studyDate') as string) || new Date().toISOString().split('T')[0];
-    const plane = ((formData.get('plane') as string) || 'sagittal').toLowerCase() as 'sagittal' | 'coronal' | 'axial';
-    const notes = (formData.get('notes') as string) || '';
+    const incomingForm = await req.formData();
 
-    // Create a temporary folder for uploaded files
-    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mri_upload_'));
+    // Re-map field names from the UploadModal to what the backend expects
+    const outgoing = new FormData();
 
-    let savedFilesCount = 0;
-
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      if (file && file.size > 0) {
-        const buffer = Buffer.from(await file.arrayBuffer());
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        await fs.writeFile(path.join(tempDir, `${i.toString().padStart(3, '0')}_${safeName}`), buffer);
-        savedFilesCount++;
+    const fileEntries = incomingForm.getAll('files') as File[];
+    for (const f of fileEntries) {
+      if (f && f.size > 0) {
+        outgoing.append('files', f, f.name);
       }
     }
 
-    const rsnaModelDir = path.resolve(process.cwd(), '..', 'RSNA_model');
-    const predictScript = path.join(rsnaModelDir, 'predict.py');
-
-    // Execute PyTorch prediction script
-    const pyOutput = await new Promise<string>((resolve, reject) => {
-      const targetInput = savedFilesCount > 0 ? tempDir : path.join(rsnaModelDir, 'outputs');
-      const pyProcess = spawn('python', [predictScript, '--input', targetInput], {
-        cwd: rsnaModelDir,
-      });
-
-      let stdout = '';
-      let stderr = '';
-
-      pyProcess.stdout.on('data', (chunk) => { stdout += chunk.toString(); });
-      pyProcess.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
-
-      pyProcess.on('close', (code) => {
-        // Clean up temp dir asynchronously
-        fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
-        if (code === 0 && stdout.trim()) {
-          resolve(stdout.trim());
-        } else {
-          reject(new Error(stderr || stdout || `Process exited with code ${code}`));
-        }
-      });
-
-      pyProcess.on('error', (err) => {
-        fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
-        reject(err);
-      });
-    });
-
-    const mlResult = JSON.parse(pyOutput);
-
-    if (!mlResult.success) {
-      throw new Error(mlResult.error || 'Model inference failed');
+    // If no files were actually sent, append a tiny placeholder so FastAPI
+    // still gets a valid multipart body (backend will return DEMO predictions).
+    if (fileEntries.filter(f => f && f.size > 0).length === 0) {
+      const placeholder = new Blob([''], { type: 'text/plain' });
+      outgoing.append('files', placeholder, 'placeholder.txt');
     }
 
-    const caseId = `case-uploaded-${Date.now()}`;
-    const seriesId = `s-uploaded-${Date.now()}`;
-    const sliceCount = mlResult.num_slices || (savedFilesCount > 0 ? savedFilesCount : 24);
+    const plane      = (incomingForm.get('plane')      as string) || 'sagittal';
+    const patientId  = (incomingForm.get('patientId')  as string) || '';
+    const studyDate  = (incomingForm.get('studyDate')  as string) || '';
+    const notes      = (incomingForm.get('notes')      as string) || '';
 
-    // Map findings
-    const findings = mlResult.findings.map((f: any, idx: number) => ({
-      findingId: `${caseId}-f${idx}`,
-      findingName: f.findingName,
-      probability: f.probability,
-      confidenceTier: f.confidenceTier,
-      modelReliabilityTier: f.modelReliabilityTier,
-      contributingSeries: [seriesId],
-      sliceScores: f.sliceScores,
-      peakSliceIndex: f.peakSliceIndex,
-      reviewState: 'unreviewed',
-      doctorNote: notes ? `Doctor clinical note: ${notes}` : undefined,
-    }));
+    outgoing.append('plane',      plane);
+    outgoing.append('patient_id', patientId);
+    outgoing.append('study_date', studyDate);
+    outgoing.append('notes',      notes);
 
-    const newCase = {
-      caseId,
-      patientIdMasked: patientId,
-      studyDate,
-      readStatus: 'unread',
-      isUploaded: true,
-      series: [
+    // Forward to FastAPI
+    let backendRes: Response;
+    try {
+      backendRes = await fetch(`${BACKEND_URL}/predict`, {
+        method: 'POST',
+        body: outgoing,
+      });
+    } catch (connErr: any) {
+      return NextResponse.json(
         {
-          seriesId,
-          plane,
-          sliceCount,
+          success: false,
+          error:
+            `Cannot connect to the AI backend at ${BACKEND_URL}. ` +
+            `Please start it with: cd RSNA_models && python backend.py`,
         },
-      ],
-      findings,
-    };
+        { status: 503 }
+      );
+    }
 
+    const payload = await backendRes.json();
+
+    if (!backendRes.ok || !payload.success) {
+      return NextResponse.json(
+        { success: false, error: payload.detail ?? payload.error ?? 'Backend inference failed' },
+        { status: backendRes.status }
+      );
+    }
+
+    // The backend already returns caseData in the correct shape.
     return NextResponse.json({
-      success: true,
-      caseData: newCase,
-      modelName: mlResult.model || 'ResNet-34 5-Fold Ensemble',
+      success:    true,
+      caseData:   payload.caseData,
+      modelName:  payload.model,
+      demoMode:   payload.demo_mode ?? false,
     });
 
   } catch (err: any) {
-    console.error('API analyze error:', err);
+    console.error('[/api/analyze] Unexpected error:', err);
     return NextResponse.json(
-      { success: false, error: err.message || 'Failed to process MRI scan' },
+      { success: false, error: err?.message ?? 'Unexpected server error' },
       { status: 500 }
     );
   }

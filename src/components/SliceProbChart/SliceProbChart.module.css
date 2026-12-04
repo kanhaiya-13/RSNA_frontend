@@ -29,7 +29,7 @@
 .peakLabel {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: #f59e0b;
+  color: var(--conf-medium);
   margin-left: auto;
 }
 

@@ -254,5 +254,5 @@
 }
 
 .deltaUp   { color: var(--conf-medium); }
-.deltaDown { color: #60a5fa; }
+.deltaDown { color: var(--accent); }
 .deltaFlat { color: var(--text-muted); }

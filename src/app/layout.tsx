@@ -15,6 +15,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AppStateProvider>
           <TopNav />
           {children}
+          <footer
+            style={{
+              fontSize: '12px',
+              textAlign: 'center',
+              padding: '8px 12px',
+              opacity: 0.75,
+              borderTop: '1px solid rgba(128, 128, 128, 0.2)',
+            }}
+          >
+            Research demo. Not a medical device. Not for clinical diagnosis.
+          </footer>
         </AppStateProvider>
       </body>
     </html>
