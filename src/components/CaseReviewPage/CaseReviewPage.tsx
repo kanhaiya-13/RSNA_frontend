@@ -74,6 +74,8 @@ export default function CaseReviewPage({ caseData }: CaseReviewPageProps) {
             caseId={caseData.caseId}
             series={caseData.series}
             aiSignalShown={local.aiSignalShown}
+            patientIdMasked={caseData.patientIdMasked}
+            studyDate={caseData.studyDate}
           />
 
           {/* Slice prob strip — only when finding selected AND AI shown */}

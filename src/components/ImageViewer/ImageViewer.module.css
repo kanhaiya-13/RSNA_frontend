@@ -8,7 +8,7 @@
   border: 1px solid var(--border);
 }
 
-/* Toolbar */
+/* Primary Series & AI Toolbar */
 .toolbar {
   display: flex;
   align-items: center;
@@ -86,38 +86,135 @@
 }
 .aiToggleLabel strong { color: var(--text-primary); }
 
+/* Secondary Medical PACS Tool Bar */
+.pacsToolBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 12px;
+  background: #080c10;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.toolButtonGroup {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toolBtn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all var(--transition);
+  user-select: none;
+}
+.toolBtn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+.toolBtnActive {
+  background: rgba(78, 222, 168, 0.12);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 6px rgba(78, 222, 168, 0.25);
+}
+
+.toolIcon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.presetGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.presetSelect {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  cursor: pointer;
+  outline: none;
+  transition: border-color var(--transition);
+}
+.presetSelect:focus {
+  border-color: var(--accent);
+}
+
+.presetSelect option {
+  background: #0d131a;
+  color: var(--text-primary);
+}
+
+.cineControls {
+  display: flex;
+  align-items: center;
+}
+
+.cineBtn {
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all var(--transition);
+}
+.cineBtn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.cineBtnActive {
+  background: rgba(78, 222, 168, 0.2);
+  color: var(--accent);
+  border-color: var(--accent);
+  animation: pulseCine 1.5s infinite;
+}
+
+@keyframes pulseCine {
+  0% { box-shadow: 0 0 0 0 rgba(78, 222, 168, 0.4); }
+  70% { box-shadow: 0 0 0 6px rgba(78, 222, 168, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(78, 222, 168, 0); }
+}
+
 /* Canvas wrap */
 .canvasWrap {
   flex: 1;
   min-height: 0;
   position: relative;
-  cursor: crosshair;
-  background: #000;
+  background: #020406;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+  user-select: none;
 }
 
-.overlayHint {
-  position: absolute;
-  bottom: 8px;
-  right: 8px;
-  display: flex;
-  gap: 6px;
-}
-.overlayHint span {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: rgba(255,255,255,0.3);
-  background: rgba(0,0,0,0.5);
-  border: 1px solid rgba(255,255,255,0.1);
-  border-radius: 3px;
-  padding: 2px 6px;
-  cursor: pointer;
-  transition: color var(--transition);
-}
-.overlayHint span:hover { color: rgba(255,255,255,0.7); }
+/* Tool Cursors */
+.tool_wl { cursor: ew-resize; }
+.tool_pan { cursor: grab; }
+.tool_pan:active { cursor: grabbing; }
+.tool_zoom { cursor: ns-resize; }
+.tool_crosshair { cursor: crosshair; }
 
 /* Scrubber */
 .scrubber {

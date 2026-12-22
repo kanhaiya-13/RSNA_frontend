@@ -115,7 +115,7 @@ export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*,.dcm,.nii,.nii.gz,.npz"
+              accept="image/*,.dcm,.zip,.nii,.nii.gz,.npz"
               style={{ display: 'none' }}
               onChange={handleFileChange}
             />
