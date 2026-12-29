@@ -3,11 +3,135 @@
 import React, { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAppState } from '@/context/AppStateContext';
+import type { Case, Finding, Plane, Series } from '@/data/mockData';
+import { parseAndRegisterDicomSeries, type ClientDicomSeries } from '@/utils/dicomClient';
 import styles from './UploadModal.module.css';
 
 interface UploadModalProps {
   isOpen: boolean;
   onClose: () => void;
+}
+
+function buildUploadedCaseData(
+  mlResult: any,
+  clientSeriesList: ClientDicomSeries[],
+  opts: { patientId: string; studyDate: string; plane: Plane; notes: string }
+): Case {
+  const caseId = `case-uploaded-${Date.now()}`;
+  const clientByUid = new Map(clientSeriesList.map(cs => [cs.seriesInstanceUid, cs]));
+  const backendSeriesResults: any[] = Array.isArray(mlResult.seriesResults) ? mlResult.seriesResults : [];
+
+  const seriesList: Series[] = [];
+  const seriesIdByUid = new Map<string, string>();
+
+  if (backendSeriesResults.length > 0) {
+    backendSeriesResults.forEach((sr, idx) => {
+      const suid: string = sr.seriesInstanceUid;
+      const client = clientByUid.get(suid);
+      const seriesId = `s-uploaded-${Date.now()}-${idx}`;
+      seriesIdByUid.set(suid, seriesId);
+
+      const sopUids: string[] = client?.sopInstanceUids?.length
+        ? client.sopInstanceUids
+        : Array.isArray(sr.sopInstanceUids)
+          ? sr.sopInstanceUids
+          : [];
+
+      seriesList.push({
+        seriesId,
+        plane: (sr.plane || client?.plane || opts.plane || 'sagittal') as Plane,
+        sliceCount: client?.dicomImageIds?.length || sr.numSlices || sopUids.length || 1,
+        seriesInstanceUid: suid,
+        seriesDescription: sr.seriesDescription || client?.seriesDescription || '',
+        dicomImageIds: client?.dicomImageIds,
+        sopInstanceUids: sopUids,
+      });
+    });
+  } else {
+    const client = clientSeriesList[0];
+    const seriesId = `s-uploaded-${Date.now()}-0`;
+    seriesList.push({
+      seriesId,
+      plane: (client?.plane || opts.plane || 'sagittal') as Plane,
+      sliceCount: client?.dicomImageIds?.length || mlResult.num_slices || 1,
+      seriesInstanceUid: client?.seriesInstanceUid,
+      seriesDescription: client?.seriesDescription || '',
+      dicomImageIds: client?.dicomImageIds,
+      sopInstanceUids: client?.sopInstanceUids,
+    });
+  }
+
+  const primarySeries = seriesList[0];
+  const findings: Finding[] = (mlResult.findings || []).map((f: any, idx: number) => {
+    const sliceScoresBySopUid: Record<string, number> = {};
+    const contributingSeries: string[] = [];
+
+    for (const sr of backendSeriesResults) {
+      const sid = seriesIdByUid.get(sr.seriesInstanceUid);
+      const sf = Array.isArray(sr.findings)
+        ? sr.findings.find((item: any) => item.findingName === f.findingName)
+        : null;
+      if (sid) contributingSeries.push(sid);
+      if (sf && Array.isArray(sf.sliceSopInstanceUids) && Array.isArray(sf.sliceScores)) {
+        sf.sliceSopInstanceUids.forEach((uid: string, sIdx: number) => {
+          sliceScoresBySopUid[uid] = sf.sliceScores[sIdx];
+        });
+      }
+    }
+
+    if (contributingSeries.length === 0 && primarySeries) {
+      contributingSeries.push(primarySeries.seriesId);
+    }
+
+    if (
+      Object.keys(sliceScoresBySopUid).length === 0 &&
+      Array.isArray(f.sliceSopInstanceUids) &&
+      Array.isArray(f.sliceScores)
+    ) {
+      f.sliceSopInstanceUids.forEach((uid: string, sIdx: number) => {
+        sliceScoresBySopUid[uid] = f.sliceScores[sIdx];
+      });
+    }
+
+    const peakSopUid: string | undefined = f.peakSopInstanceUid;
+    let peakSliceIndex = typeof f.peakSliceIndex === 'number' ? f.peakSliceIndex : 0;
+    if (peakSopUid && primarySeries?.sopInstanceUids?.length) {
+      const mappedIdx = primarySeries.sopInstanceUids.indexOf(peakSopUid);
+      if (mappedIdx >= 0) peakSliceIndex = mappedIdx;
+    }
+
+    const mappedSliceScores =
+      primarySeries?.sopInstanceUids?.length
+        ? primarySeries.sopInstanceUids.map(uid => sliceScoresBySopUid[uid] ?? 0)
+        : f.sliceScores || [];
+
+    return {
+      findingId: `${caseId}-f${idx}`,
+      findingName: f.findingName,
+      probability: f.probability,
+      confidenceTier: f.confidenceTier,
+      modelReliabilityTier: f.modelReliabilityTier,
+      contributingSeries,
+      sliceScores: mappedSliceScores,
+      peakSliceIndex,
+      peakSopInstanceUid: peakSopUid,
+      sliceSopInstanceUids: f.sliceSopInstanceUids,
+      sliceScoresBySopUid,
+      reviewState: 'unreviewed',
+      doctorNote: opts.notes ? `Doctor clinical note: ${opts.notes}` : undefined,
+    };
+  });
+
+  return {
+    caseId,
+    patientIdMasked: opts.patientId || `PT-###-${Math.floor(1000 + Math.random() * 9000)}`,
+    studyDate: opts.studyDate || new Date().toISOString().split('T')[0],
+    readStatus: 'unread',
+    isUploaded: true,
+    hasSpatialHeatmap: Boolean(mlResult.hasSpatialHeatmap),
+    series: seriesList,
+    findings,
+  };
 }
 
 export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
@@ -59,17 +183,21 @@ export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
 
       setAnalysisStep('Running 2.5D ResNet-34 5-Fold Ensemble Model...');
 
+      const clientSeriesPromise = parseAndRegisterDicomSeries(files, plane);
       const publicBackendUrl = process.env.NEXT_PUBLIC_BACKEND_URL?.trim();
-      let caseData: any;
+      let caseData: Case;
 
       if (publicBackendUrl) {
         const directForm = new FormData();
         files.forEach(f => directForm.append('files', f));
 
-        const res = await fetch(`${publicBackendUrl.replace(/\/+$/, '')}/predict`, {
-          method: 'POST',
-          body: directForm,
-        });
+        const [res, clientSeriesList] = await Promise.all([
+          fetch(`${publicBackendUrl.replace(/\/+$/, '')}/predict`, {
+            method: 'POST',
+            body: directForm,
+          }),
+          clientSeriesPromise,
+        ]);
 
         const rawText = await res.text();
         let mlResult: any = null;
@@ -87,40 +215,20 @@ export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
           throw new Error(mlResult?.detail || mlResult?.error || 'Failed to analyze MRI scan');
         }
 
-        const caseId = `case-uploaded-${Date.now()}`;
-        const seriesId = `s-uploaded-${Date.now()}`;
-        caseData = {
-          caseId,
-          patientIdMasked: patientId || `PT-###-${Math.floor(1000 + Math.random() * 9000)}`,
-          studyDate: studyDate || new Date().toISOString().split('T')[0],
-          readStatus: 'unread',
-          isUploaded: true,
-          series: [
-            {
-              seriesId,
-              plane: (plane || 'sagittal').toLowerCase(),
-              sliceCount: mlResult.num_slices,
-            },
-          ],
-          findings: mlResult.findings.map((f: any, idx: number) => ({
-            findingId: `${caseId}-f${idx}`,
-            findingName: f.findingName,
-            probability: f.probability,
-            confidenceTier: f.confidenceTier,
-            modelReliabilityTier: f.modelReliabilityTier,
-            contributingSeries: [seriesId],
-            sliceScores: f.sliceScores,
-            sliceIndices: f.sliceIndices,
-            peakSliceIndex: f.peakSliceIndex,
-            reviewState: 'unreviewed',
-            doctorNote: notes ? `Doctor clinical note: ${notes}` : undefined,
-          })),
-        };
-      } else {
-        const res = await fetch('/api/analyze', {
-          method: 'POST',
-          body: formData,
+        caseData = buildUploadedCaseData(mlResult, clientSeriesList, {
+          patientId,
+          studyDate,
+          plane,
+          notes,
         });
+      } else {
+        const [res, clientSeriesList] = await Promise.all([
+          fetch('/api/analyze', {
+            method: 'POST',
+            body: formData,
+          }),
+          clientSeriesPromise,
+        ]);
 
         const rawText = await res.text();
         let data: any = null;
@@ -137,7 +245,21 @@ export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
         if (!res.ok || !data?.success) {
           throw new Error(data?.error || 'Failed to analyze MRI scan');
         }
-        caseData = data.caseData;
+
+        if (data.mlResult) {
+          caseData = buildUploadedCaseData(data.mlResult, clientSeriesList, {
+            patientId,
+            studyDate,
+            plane,
+            notes,
+          });
+        } else {
+          caseData = data.caseData;
+          if (caseData?.series?.[0] && clientSeriesList[0]) {
+            caseData.series[0].dicomImageIds = clientSeriesList[0].dicomImageIds;
+            caseData.series[0].sopInstanceUids = clientSeriesList[0].sopInstanceUids;
+          }
+        }
       }
 
       setAnalysisStep('Finalizing 12 abnormality probability predictions...');

@@ -21,6 +21,10 @@ export interface Series {
   seriesId: string;
   plane: Plane;
   sliceCount: number;
+  seriesInstanceUid?: string;
+  seriesDescription?: string;
+  dicomImageIds?: string[];
+  sopInstanceUids?: string[];
 }
 
 export interface Finding {
@@ -32,6 +36,9 @@ export interface Finding {
   contributingSeries: string[];
   sliceScores: number[];
   peakSliceIndex: number;
+  peakSopInstanceUid?: string;
+  sliceSopInstanceUids?: string[];
+  sliceScoresBySopUid?: Record<string, number>;
   reviewState: ReviewState;
   doctorNote?: string;
 }
@@ -44,6 +51,8 @@ export interface Case {
   series: Series[];
   findings: Finding[];
   priorStudy?: Omit<Case, 'priorStudy'>;
+  isUploaded?: boolean;
+  hasSpatialHeatmap?: boolean;
 }
 
 export interface AppState {

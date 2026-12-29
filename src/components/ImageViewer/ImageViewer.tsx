@@ -1,10 +1,13 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { Series } from '@/data/mockData';
 import { useAppState } from '@/context/AppStateContext';
 import MRICanvas from './MRICanvas';
 import styles from './ImageViewer.module.css';
+
+const CornerstoneCanvas = dynamic(() => import('./CornerstoneCanvas'), { ssr: false });
 
 interface ImageViewerProps {
   caseId: string;
@@ -12,6 +15,8 @@ interface ImageViewerProps {
   aiSignalShown: boolean;
   patientIdMasked?: string;
   studyDate?: string;
+  isUploaded?: boolean;
+  hasSpatialHeatmap?: boolean;
 }
 
 type ViewerTool = 'wl' | 'pan' | 'zoom' | 'crosshair';
@@ -36,6 +41,8 @@ export default function ImageViewer({
   aiSignalShown,
   patientIdMasked = 'PT-KNEE-4407',
   studyDate = '2026-10-13',
+  isUploaded = false,
+  hasSpatialHeatmap = false,
 }: ImageViewerProps) {
   const { getCaseLocalState, setActiveSeries, setCurrentSlice, setAiSignal } = useAppState();
   const local = getCaseLocalState(caseId);
@@ -204,38 +211,55 @@ export default function ImageViewer({
       <div className={styles.toolbar}>
         {/* Series Switcher Tabs */}
         <div className={styles.seriesTabs}>
-          {planes.map(plane => {
-            const s = series.find(ser => ser.plane === plane);
-            const missing = !s;
-            return (
-              <button
-                key={plane}
-                id={`series-tab-${plane}`}
-                className={`${styles.seriesTab} ${activeSeries?.plane === plane ? styles.seriesTabActive : ''} ${missing ? styles.seriesTabDisabled : ''}`}
-                disabled={missing}
-                onClick={() => s && setActiveSeries(caseId, s.seriesId)}
-                title={missing ? `${plane} series not available` : `${plane.toUpperCase()} Series`}
-              >
-                <span className={styles.planeLabel}>{plane.charAt(0).toUpperCase() + plane.slice(1)}</span>
-                {missing && <span className={styles.missingTag}>N/A</span>}
-              </button>
-            );
-          })}
+          {isUploaded
+            ? series.map((s, idx) => {
+                const label = s.seriesDescription || `${s.plane.charAt(0).toUpperCase() + s.plane.slice(1)} #${idx + 1}`;
+                return (
+                  <button
+                    key={s.seriesId}
+                    id={`series-tab-${s.seriesId}`}
+                    className={`${styles.seriesTab} ${activeSeries?.seriesId === s.seriesId ? styles.seriesTabActive : ''}`}
+                    onClick={() => setActiveSeries(caseId, s.seriesId)}
+                    title={`${label} (${s.sliceCount} slices)`}
+                  >
+                    <span className={styles.planeLabel}>{label} ({s.sliceCount})</span>
+                  </button>
+                );
+              })
+            : planes.map(plane => {
+                const s = series.find(ser => ser.plane === plane);
+                const missing = !s;
+                return (
+                  <button
+                    key={plane}
+                    id={`series-tab-${plane}`}
+                    className={`${styles.seriesTab} ${activeSeries?.plane === plane ? styles.seriesTabActive : ''} ${missing ? styles.seriesTabDisabled : ''}`}
+                    disabled={missing}
+                    onClick={() => s && setActiveSeries(caseId, s.seriesId)}
+                    title={missing ? `${plane} series not available` : `${plane.toUpperCase()} Series`}
+                  >
+                    <span className={styles.planeLabel}>{plane.charAt(0).toUpperCase() + plane.slice(1)}</span>
+                    {missing && <span className={styles.missingTag}>N/A</span>}
+                  </button>
+                );
+              })}
         </div>
 
-        {/* AI Findings Toggle */}
-        <button
-          id="ai-signal-toggle"
-          className={styles.aiToggleBtn}
-          onClick={() => setAiSignal(caseId, !aiSignalShown)}
-        >
-          <div className={`toggle-track ${aiSignalShown ? 'on' : ''}`}>
-            <div className="toggle-thumb" />
-          </div>
-          <span className={styles.aiToggleLabel}>
-            AI Heatmap: <strong>{aiSignalShown ? 'Shown' : 'Hidden'}</strong>
-          </span>
-        </button>
+        {/* AI Findings Toggle — hidden for uploaded cases when no spatial heatmap exists */}
+        {(!isUploaded || hasSpatialHeatmap) && (
+          <button
+            id="ai-signal-toggle"
+            className={styles.aiToggleBtn}
+            onClick={() => setAiSignal(caseId, !aiSignalShown)}
+          >
+            <div className={`toggle-track ${aiSignalShown ? 'on' : ''}`}>
+              <div className="toggle-thumb" />
+            </div>
+            <span className={styles.aiToggleLabel}>
+              AI Heatmap: <strong>{aiSignalShown ? 'Shown' : 'Hidden'}</strong>
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Secondary Medical PACS Tool Bar */}
@@ -338,20 +362,47 @@ export default function ImageViewer({
         onContextMenu={e => e.preventDefault()}
       >
         {activeSeries ? (
-          <MRICanvas
-            sliceIndex={local.currentSliceIndex}
-            sliceCount={sliceCount}
-            plane={activeSeries.plane}
-            windowWidth={windowWidth}
-            windowCenter={windowCenter}
-            zoom={zoom}
-            pan={pan}
-            inverted={inverted}
-            activeTool={activeTool}
-            cursorPos={cursorPos}
-            patientIdMasked={patientIdMasked}
-            studyDate={studyDate}
-          />
+          activeSeries.dicomImageIds?.length ? (
+            <CornerstoneCanvas
+              dicomImageIds={activeSeries.dicomImageIds}
+              sliceIndex={local.currentSliceIndex}
+              sliceCount={sliceCount}
+              plane={activeSeries.plane}
+              windowWidth={windowWidth}
+              windowCenter={windowCenter}
+              zoom={zoom}
+              pan={pan}
+              inverted={inverted}
+              activeTool={activeTool}
+              cursorPos={cursorPos}
+              patientIdMasked={patientIdMasked}
+              studyDate={studyDate}
+              seriesDescription={activeSeries.seriesDescription}
+            />
+          ) : isUploaded ? (
+            <div className="empty-state">
+              <div className="empty-state-icon">📁</div>
+              <div className="empty-state-title">Re-upload to view</div>
+              <div style={{ fontSize: 12, opacity: 0.7 }}>
+                Uploaded DICOM files are kept in browser memory for this session only.
+              </div>
+            </div>
+          ) : (
+            <MRICanvas
+              sliceIndex={local.currentSliceIndex}
+              sliceCount={sliceCount}
+              plane={activeSeries.plane}
+              windowWidth={windowWidth}
+              windowCenter={windowCenter}
+              zoom={zoom}
+              pan={pan}
+              inverted={inverted}
+              activeTool={activeTool}
+              cursorPos={cursorPos}
+              patientIdMasked={patientIdMasked}
+              studyDate={studyDate}
+            />
+          )
         ) : (
           <div className="empty-state">
             <div className="empty-state-icon">📭</div>

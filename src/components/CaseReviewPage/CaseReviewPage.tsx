@@ -25,10 +25,23 @@ export default function CaseReviewPage({ caseData }: CaseReviewPageProps) {
   const selectedFinding = caseData.findings.find(f => f.findingId === local.selectedFindingId) ?? null;
 
   const handleSelectFinding = useCallback((f: Finding) => {
-    // Switch to first contributing series, jump to peak slice
-    const firstSeries = caseData.series.find(s => f.contributingSeries.includes(s.seriesId));
-    if (firstSeries) setActiveSeries(caseData.caseId, firstSeries.seriesId);
-    setCurrentSlice(caseData.caseId, f.peakSliceIndex);
+    // Prefer exact SOPInstanceUID match when available
+    let targetSeries = f.peakSopInstanceUid
+      ? caseData.series.find(s => s.sopInstanceUids?.includes(f.peakSopInstanceUid!))
+      : undefined;
+    if (!targetSeries) {
+      targetSeries = caseData.series.find(s => f.contributingSeries.includes(s.seriesId));
+    }
+
+    let targetSliceIdx = f.peakSliceIndex;
+    if (targetSeries) {
+      setActiveSeries(caseData.caseId, targetSeries.seriesId);
+      if (f.peakSopInstanceUid && targetSeries.sopInstanceUids?.length) {
+        const sopIdx = targetSeries.sopInstanceUids.indexOf(f.peakSopInstanceUid);
+        if (sopIdx >= 0) targetSliceIdx = sopIdx;
+      }
+    }
+    setCurrentSlice(caseData.caseId, targetSliceIdx);
     setSelectedFinding(caseData.caseId, f.findingId);
     // Trigger peak pulse
     setLastPulseFindingId(f.findingId);
@@ -76,6 +89,8 @@ export default function CaseReviewPage({ caseData }: CaseReviewPageProps) {
             aiSignalShown={local.aiSignalShown}
             patientIdMasked={caseData.patientIdMasked}
             studyDate={caseData.studyDate}
+            isUploaded={caseData.isUploaded}
+            hasSpatialHeatmap={caseData.hasSpatialHeatmap}
           />
 
           {/* Slice prob strip — only when finding selected AND AI shown */}
