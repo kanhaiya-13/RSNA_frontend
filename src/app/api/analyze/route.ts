@@ -6,32 +6,36 @@ import os from 'os';
 
 const MAX_UPLOAD_BYTES = 250 * 1024 * 1024; // 250 MB
 
-export async function POST(req: NextRequest) {
+async function runRemoteInference(files: File[], backendUrl: string): Promise<any> {
+  const forwardForm = new FormData();
+  for (const file of files) {
+    forwardForm.append('files', file, file.name);
+  }
+
+  const headers: Record<string, string> = {};
+  if (process.env.BACKEND_API_KEY) {
+    headers['x-api-key'] = process.env.BACKEND_API_KEY;
+  }
+
+  const targetUrl = `${backendUrl.replace(/\/+$/, '')}/predict`;
+  const response = await fetch(targetUrl, {
+    method: 'POST',
+    headers,
+    body: forwardForm,
+  });
+
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message =
+      payload?.detail || payload?.error || `Backend inference failed with status ${response.status}`;
+    throw Object.assign(new Error(message), { status: response.status });
+  }
+  return payload;
+}
+
+async function runLocalInference(files: File[]): Promise<any> {
   let tempDir: string | null = null;
-
   try {
-    const formData = await req.formData();
-    const files = (formData.getAll('files') as File[]).filter((f) => f && f.size > 0);
-    const patientId = (formData.get('patientId') as string) || `PT-###-${Math.floor(1000 + Math.random() * 9000)}`;
-    const studyDate = (formData.get('studyDate') as string) || new Date().toISOString().split('T')[0];
-    const plane = ((formData.get('plane') as string) || 'sagittal').toLowerCase() as 'sagittal' | 'coronal' | 'axial';
-    const notes = (formData.get('notes') as string) || '';
-
-    if (files.length === 0) {
-      return NextResponse.json(
-        { success: false, error: 'Empty upload: please attach a study .zip or DICOM files.' },
-        { status: 400 }
-      );
-    }
-
-    const totalBytes = files.reduce((acc, f) => acc + f.size, 0);
-    if (totalBytes > MAX_UPLOAD_BYTES) {
-      return NextResponse.json(
-        { success: false, error: `Upload exceeds ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB limit.` },
-        { status: 413 }
-      );
-    }
-
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mri_upload_'));
 
     let targetInput = tempDir;
@@ -92,7 +96,43 @@ export async function POST(req: NextRequest) {
       });
     });
 
-    const mlResult = JSON.parse(pyOutput);
+    return JSON.parse(pyOutput);
+  } finally {
+    if (tempDir) {
+      await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const formData = await req.formData();
+    const files = (formData.getAll('files') as File[]).filter((f) => f && f.size > 0);
+    const patientId = (formData.get('patientId') as string) || `PT-###-${Math.floor(1000 + Math.random() * 9000)}`;
+    const studyDate = (formData.get('studyDate') as string) || new Date().toISOString().split('T')[0];
+    const plane = ((formData.get('plane') as string) || 'sagittal').toLowerCase() as 'sagittal' | 'coronal' | 'axial';
+    const notes = (formData.get('notes') as string) || '';
+
+    if (files.length === 0) {
+      return NextResponse.json(
+        { success: false, error: 'Empty upload: please attach a study .zip or DICOM files.' },
+        { status: 400 }
+      );
+    }
+
+    const totalBytes = files.reduce((acc, f) => acc + f.size, 0);
+    if (totalBytes > MAX_UPLOAD_BYTES) {
+      return NextResponse.json(
+        { success: false, error: `Upload exceeds ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB limit.` },
+        { status: 413 }
+      );
+    }
+
+    const backendUrl =
+      process.env.BACKEND_API_URL?.trim() || process.env.NEXT_PUBLIC_BACKEND_URL?.trim();
+    const mlResult = backendUrl
+      ? await runRemoteInference(files, backendUrl)
+      : await runLocalInference(files);
     if (!mlResult.success) {
       return NextResponse.json(
         { success: false, error: mlResult.error || 'Model inference failed' },
@@ -143,11 +183,7 @@ export async function POST(req: NextRequest) {
     console.error('API analyze error:', err?.message || 'Inference failed');
     return NextResponse.json(
       { success: false, error: err?.message || 'Failed to process MRI scan' },
-      { status: 500 }
+      { status: err?.status || 500 }
     );
-  } finally {
-    if (tempDir) {
-      await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
-    }
   }
 }
