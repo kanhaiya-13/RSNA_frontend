@@ -64,10 +64,20 @@ export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
         body: formData,
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        throw new Error(
+          rawText
+            ? `Server error (${res.status}): ${rawText.slice(0, 140)}`
+            : `Server error (${res.status})`
+        );
+      }
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to analyze MRI scan');
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to analyze MRI scan');
       }
 
       setAnalysisStep('Finalizing 12 abnormality probability predictions...');

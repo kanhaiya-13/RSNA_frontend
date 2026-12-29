@@ -6,6 +6,8 @@ import os from 'os';
 
 const MAX_UPLOAD_BYTES = 250 * 1024 * 1024; // 250 MB
 
+export const maxDuration = 60;
+
 async function runRemoteInference(files: File[], backendUrl: string): Promise<any> {
   const forwardForm = new FormData();
   for (const file of files) {
