@@ -59,37 +59,97 @@ export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
 
       setAnalysisStep('Running 2.5D ResNet-34 5-Fold Ensemble Model...');
 
-      const res = await fetch('/api/analyze', {
-        method: 'POST',
-        body: formData,
-      });
+      const publicBackendUrl = process.env.NEXT_PUBLIC_BACKEND_URL?.trim();
+      let caseData: any;
 
-      const rawText = await res.text();
-      let data: any = null;
-      try {
-        data = rawText ? JSON.parse(rawText) : null;
-      } catch {
-        throw new Error(
-          rawText
-            ? `Server error (${res.status}): ${rawText.slice(0, 140)}`
-            : `Server error (${res.status})`
-        );
-      }
+      if (publicBackendUrl) {
+        const directForm = new FormData();
+        files.forEach(f => directForm.append('files', f));
 
-      if (!res.ok || !data?.success) {
-        throw new Error(data?.error || 'Failed to analyze MRI scan');
+        const res = await fetch(`${publicBackendUrl.replace(/\/+$/, '')}/predict`, {
+          method: 'POST',
+          body: directForm,
+        });
+
+        const rawText = await res.text();
+        let mlResult: any = null;
+        try {
+          mlResult = rawText ? JSON.parse(rawText) : null;
+        } catch {
+          throw new Error(
+            rawText
+              ? `Backend error (${res.status}): ${rawText.slice(0, 140)}`
+              : `Backend error (${res.status})`
+          );
+        }
+
+        if (!res.ok || !mlResult?.success) {
+          throw new Error(mlResult?.detail || mlResult?.error || 'Failed to analyze MRI scan');
+        }
+
+        const caseId = `case-uploaded-${Date.now()}`;
+        const seriesId = `s-uploaded-${Date.now()}`;
+        caseData = {
+          caseId,
+          patientIdMasked: patientId || `PT-###-${Math.floor(1000 + Math.random() * 9000)}`,
+          studyDate: studyDate || new Date().toISOString().split('T')[0],
+          readStatus: 'unread',
+          isUploaded: true,
+          series: [
+            {
+              seriesId,
+              plane: (plane || 'sagittal').toLowerCase(),
+              sliceCount: mlResult.num_slices,
+            },
+          ],
+          findings: mlResult.findings.map((f: any, idx: number) => ({
+            findingId: `${caseId}-f${idx}`,
+            findingName: f.findingName,
+            probability: f.probability,
+            confidenceTier: f.confidenceTier,
+            modelReliabilityTier: f.modelReliabilityTier,
+            contributingSeries: [seriesId],
+            sliceScores: f.sliceScores,
+            sliceIndices: f.sliceIndices,
+            peakSliceIndex: f.peakSliceIndex,
+            reviewState: 'unreviewed',
+            doctorNote: notes ? `Doctor clinical note: ${notes}` : undefined,
+          })),
+        };
+      } else {
+        const res = await fetch('/api/analyze', {
+          method: 'POST',
+          body: formData,
+        });
+
+        const rawText = await res.text();
+        let data: any = null;
+        try {
+          data = rawText ? JSON.parse(rawText) : null;
+        } catch {
+          throw new Error(
+            rawText
+              ? `Server error (${res.status}): ${rawText.slice(0, 140)}`
+              : `Server error (${res.status})`
+          );
+        }
+
+        if (!res.ok || !data?.success) {
+          throw new Error(data?.error || 'Failed to analyze MRI scan');
+        }
+        caseData = data.caseData;
       }
 
       setAnalysisStep('Finalizing 12 abnormality probability predictions...');
 
       // Add to global state
-      addUploadedCase(data.caseData);
+      addUploadedCase(caseData);
 
       // Short pause for UX feedback
       setTimeout(() => {
         setIsAnalyzing(false);
         onClose();
-        router.push(`/case/${data.caseData.caseId}`);
+        router.push(`/case/${caseData.caseId}`);
       }, 600);
 
     } catch (err: any) {
